@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prosperity CSV Visualizer</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.27.0/plotly.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f16;
+      --panel: #121a24;
+      --panel-2: #182333;
+      --border: #2a3a52;
+      --text: #e6edf7;
+      --muted: #95a7c2;
+      --ok: #57d48d;
+      --err: #ff6b7a;
+      --accent: #59b7ff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 10% 0%, #1a2435 0%, #0b0f16 42%), var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "SF Pro Text", "Noto Sans", sans-serif;
+    }
+
+    .app {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      gap: 12px;
+      padding: 14px;
+    }
+
+    .upload-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .drop-zone {
+      border: 1px dashed var(--border);
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+      border-radius: 12px;
+      min-height: 120px;
+      padding: 12px;
+      display: grid;
+      grid-template-rows: auto auto auto;
+      gap: 10px;
+      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background-color: rgba(89, 183, 255, 0.08);
+      transform: translateY(-1px);
+    }
+
+    .drop-title {
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .drop-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: var(--panel-2);
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 0.92rem;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .status {
+      font-size: 0.9rem;
+      color: var(--muted);
+      min-height: 1.25rem;
+      overflow-wrap: anywhere;
+    }
+
+    .status.ok {
+      color: var(--ok);
+    }
+
+    .status.error {
+      color: var(--err);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(220px, 420px);
+      align-items: center;
+      gap: 8px;
+      background: rgba(18, 26, 36, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .control-label {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    select {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.95rem;
+    }
+
+    .chart-wrap {
+      min-height: 0;
+      background: rgba(18, 26, 36, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    #chart {
+      width: 100%;
+      height: 100%;
+      min-height: 380px;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    @media (max-width: 900px) {
+      .upload-row {
+        grid-template-columns: 1fr;
+      }
+
+      .controls {
+        grid-template-columns: 1fr;
+      }
+
+      .app {
+        grid-template-rows: auto auto auto 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="upload-row">
+      <div id="priceZone" class="drop-zone" tabindex="0" aria-label="Drop Price CSV">
+        <div class="drop-title">Drop Price CSV</div>
+        <div class="drop-actions">
+          <button id="priceBrowseBtn" class="btn" type="button">Choose file</button>
+          <span class="hint">or drag and drop a CSV here</span>
+        </div>
+        <div id="priceStatus" class="status">No price CSV loaded</div>
+        <input id="priceInput" type="file" accept=".csv,text/csv" />
+      </div>
+
+      <div id="tradeZone" class="drop-zone" tabindex="0" aria-label="Drop Trades CSV">
+        <div class="drop-title">Drop Trades CSV</div>
+        <div class="drop-actions">
+          <button id="tradeBrowseBtn" class="btn" type="button">Choose file</button>
+          <span class="hint">or drag and drop a CSV here</span>
+        </div>
+        <div id="tradeStatus" class="status">No trades CSV loaded</div>
+        <input id="tradeInput" type="file" accept=".csv,text/csv" />
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="control-label">Symbol / Product</div>
+      <select id="symbolSelect" disabled>
+        <option value="">Load both CSVs to select symbol</option>
+      </select>
+    </div>
+
+    <div class="chart-wrap">
+      <div id="chart"></div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      priceRows: null,
+      tradeRows: null,
+      priceFileName: "",
+      tradeFileName: "",
+      selectedSymbol: "",
+    };
+
+    const refs = {
+      priceZone: document.getElementById("priceZone"),
+      tradeZone: document.getElementById("tradeZone"),
+      priceInput: document.getElementById("priceInput"),
+      tradeInput: document.getElementById("tradeInput"),
+      priceBrowseBtn: document.getElementById("priceBrowseBtn"),
+      tradeBrowseBtn: document.getElementById("tradeBrowseBtn"),
+      priceStatus: document.getElementById("priceStatus"),
+      tradeStatus: document.getElementById("tradeStatus"),
+      symbolSelect: document.getElementById("symbolSelect"),
+      chart: document.getElementById("chart"),
+    };
+
+    function parseCsvFile(file, onDone, onError) {
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: (results) => {
+          if (results.errors && results.errors.length > 0) {
+            const firstErr = results.errors[0];
+            onError(`Parse error: ${firstErr.message}`);
+            return;
+          }
+          if (!results.data || results.data.length === 0) {
+            onError("Parse error: CSV has no data rows");
+            return;
+          }
+          onDone(results.data);
+        },
+        error: (err) => {
+          onError(`Parse error: ${err.message}`);
+        },
+      });
+    }
+
+    function toNum(value) {
+      if (value === null || value === undefined || value === "") {
+        return null;
+      }
+      const n = Number(value);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function setStatus(el, msg, type) {
+      el.className = "status";
+      if (type === "ok") {
+        el.classList.add("ok");
+      } else if (type === "error") {
+        el.classList.add("error");
+      }
+      el.textContent = msg;
+    }
+
+    function normalizePriceRows(rows) {
+      return rows
+        .map((r) => ({
+          day: toNum(r.day),
+          timestamp: toNum(r.timestamp),
+          product: (r.product || "").trim(),
+          bid_price_1: toNum(r.bid_price_1),
+          ask_price_1: toNum(r.ask_price_1),
+          mid_price: toNum(r.mid_price),
+        }))
+        .filter((r) => r.product && r.timestamp !== null);
+    }
+
+    function normalizeTradeRows(rows) {
+      return rows
+        .map((r) => ({
+          timestamp: toNum(r.timestamp),
+          symbol: (r.symbol || "").trim(),
+          buyer: (r.buyer || "").trim(),
+          seller: (r.seller || "").trim(),
+          price: toNum(r.price),
+          quantity: toNum(r.quantity),
+        }))
+        .filter((r) => r.symbol && r.timestamp !== null);
+    }
+
+    function setupDropZone(zoneEl, inputEl, browseBtnEl, type) {
+      const onFile = (file) => {
+        if (!file) {
+          return;
+        }
+
+        const statusEl = type === "price" ? refs.priceStatus : refs.tradeStatus;
+        setStatus(statusEl, `Loading ${file.name}...`, "");
+
+        parseCsvFile(
+          file,
+          (rows) => {
+            if (type === "price") {
+              state.priceRows = normalizePriceRows(rows);
+              state.priceFileName = file.name;
+              setStatus(statusEl, `Loaded: ${file.name} (${state.priceRows.length} rows)`, "ok");
+            } else {
+              state.tradeRows = normalizeTradeRows(rows);
+              state.tradeFileName = file.name;
+              setStatus(statusEl, `Loaded: ${file.name} (${state.tradeRows.length} rows)`, "ok");
+            }
+            refreshSymbolOptions();
+            renderIfReady();
+          },
+          (err) => {
+            if (type === "price") {
+              state.priceRows = null;
+              state.priceFileName = "";
+            } else {
+              state.tradeRows = null;
+              state.tradeFileName = "";
+            }
+            setStatus(statusEl, err, "error");
+            refreshSymbolOptions();
+            renderIfReady();
+          }
+        );
+      };
+
+      browseBtnEl.addEventListener("click", () => inputEl.click());
+      inputEl.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+        onFile(file);
+      });
+
+      zoneEl.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        zoneEl.classList.add("dragover");
+      });
+
+      zoneEl.addEventListener("dragleave", () => {
+        zoneEl.classList.remove("dragover");
+      });
+
+      zoneEl.addEventListener("drop", (e) => {
+        e.preventDefault();
+        zoneEl.classList.remove("dragover");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]
+          ? e.dataTransfer.files[0]
+          : null;
+        onFile(file);
+      });
+    }
+
+    function getUnifiedSymbols() {
+      const symbols = new Set();
+      if (Array.isArray(state.priceRows)) {
+        for (const row of state.priceRows) {
+          if (row.product) {
+            symbols.add(row.product);
+          }
+        }
+      }
+      if (Array.isArray(state.tradeRows)) {
+        for (const row of state.tradeRows) {
+          if (row.symbol) {
+            symbols.add(row.symbol);
+          }
+        }
+      }
+      return Array.from(symbols).sort((a, b) => a.localeCompare(b));
+    }
+
+    function refreshSymbolOptions() {
+      const bothLoaded = Array.isArray(state.priceRows) && Array.isArray(state.tradeRows);
+      const symbols = bothLoaded ? getUnifiedSymbols() : [];
+
+      refs.symbolSelect.innerHTML = "";
+
+      if (!bothLoaded) {
+        refs.symbolSelect.disabled = true;
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Load both CSVs to select symbol";
+        refs.symbolSelect.appendChild(opt);
+        state.selectedSymbol = "";
+        return;
+      }
+
+      if (symbols.length === 0) {
+        refs.symbolSelect.disabled = true;
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No symbols found";
+        refs.symbolSelect.appendChild(opt);
+        state.selectedSymbol = "";
+        return;
+      }
+
+      refs.symbolSelect.disabled = false;
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Select symbol";
+      refs.symbolSelect.appendChild(placeholder);
+
+      for (const symbol of symbols) {
+        const opt = document.createElement("option");
+        opt.value = symbol;
+        opt.textContent = symbol;
+        refs.symbolSelect.appendChild(opt);
+      }
+
+      if (state.selectedSymbol && symbols.includes(state.selectedSymbol)) {
+        refs.symbolSelect.value = state.selectedSymbol;
+      } else {
+        state.selectedSymbol = symbols[0];
+        refs.symbolSelect.value = state.selectedSymbol;
+      }
+    }
+
+    function rowsForSymbol(symbol) {
+      const priceRows = Array.isArray(state.priceRows)
+        ? state.priceRows.filter((r) => r.product === symbol)
+        : [];
+      const tradeRows = Array.isArray(state.tradeRows)
+        ? state.tradeRows.filter((r) => r.symbol === symbol)
+        : [];
+
+      priceRows.sort((a, b) => a.timestamp - b.timestamp);
+      tradeRows.sort((a, b) => a.timestamp - b.timestamp);
+      return { priceRows, tradeRows };
+    }
+
+    function traceFromXY(name, x, y, mode, lineOrMarker, extra) {
+      const trace = {
+        name,
+        x,
+        y,
+        mode,
+        connectgaps: false,
+        ...extra,
+      };
+
+      if (mode === "lines") {
+        trace.line = lineOrMarker;
+      } else {
+        trace.marker = lineOrMarker;
+      }
+      return trace;
+    }
+
+    function makeChart(symbol) {
+      const { priceRows, tradeRows } = rowsForSymbol(symbol);
+
+      const px = [];
+      const mid = [];
+      const bid = [];
+      const ask = [];
+
+      for (const r of priceRows) {
+        px.push(r.timestamp);
+        mid.push(r.mid_price);
+        bid.push(r.bid_price_1);
+        ask.push(r.ask_price_1);
+      }
+
+      const tx = [];
+      const ty = [];
+      const custom = [];
+      for (const t of tradeRows) {
+        if (t.price === null) {
+          continue;
+        }
+        tx.push(t.timestamp);
+        ty.push(t.price);
+        custom.push([
+          t.quantity !== null ? t.quantity : "",
+          t.buyer || "",
+          t.seller || "",
+        ]);
+      }
+
+      const traces = [];
+
+      traces.push(
+        traceFromXY(
+          "Best Bid",
+          px,
+          bid,
+          "lines",
+          { color: "rgba(121, 210, 255, 0.75)", width: 1.5, dash: "dash" },
+          { hovertemplate: "Timestamp=%{x}<br>Best Bid=%{y}<extra></extra>" }
+        )
+      );
+
+      traces.push(
+        traceFromXY(
+          "Best Ask",
+          px,
+          ask,
+          "lines",
+          { color: "rgba(255, 151, 139, 0.75)", width: 1.5, dash: "dash" },
+          { fill: "tonexty", fillcolor: "rgba(125, 145, 174, 0.16)", hovertemplate: "Timestamp=%{x}<br>Best Ask=%{y}<extra></extra>" }
+        )
+      );
+
+      traces.push(
+        traceFromXY(
+          "Mid Price",
+          px,
+          mid,
+          "lines",
+          { color: "#f0f6ff", width: 2.2 },
+          { hovertemplate: "Timestamp=%{x}<br>Mid Price=%{y}<extra></extra>" }
+        )
+      );
+
+      traces.push(
+        traceFromXY(
+          "Trade Executions",
+          tx,
+          ty,
+          "markers",
+          {
+            symbol: "triangle-up",
+            size: 8,
+            color: "#ffd76e",
+            line: { width: 1, color: "#111" },
+          },
+          {
+            customdata: custom,
+            hovertemplate:
+              "Timestamp=%{x}<br>Price=%{y}<br>Quantity=%{customdata[0]}<br>Buyer=%{customdata[1]}<br>Seller=%{customdata[2]}<extra></extra>",
+          }
+        )
+      );
+
+      const layout = {
+        template: "plotly_dark",
+        title: {
+          text: `Price + Trades: ${symbol}`,
+          x: 0.01,
+          xanchor: "left",
+        },
+        margin: { l: 56, r: 20, t: 52, b: 48 },
+        xaxis: {
+          title: "Timestamp",
+          type: "linear",
+          rangeslider: { visible: true },
+          gridcolor: "rgba(255,255,255,0.08)",
+        },
+        yaxis: {
+          title: "Price",
+          gridcolor: "rgba(255,255,255,0.08)",
+        },
+        legend: {
+          orientation: "h",
+          y: 1.04,
+          x: 0,
+        },
+        hovermode: "closest",
+      };
+
+      Plotly.newPlot(refs.chart, traces, layout, { responsive: true, displaylogo: false });
+    }
+
+    function renderIfReady() {
+      if (!Array.isArray(state.priceRows) || !Array.isArray(state.tradeRows)) {
+        Plotly.newPlot(
+          refs.chart,
+          [],
+          {
+            template: "plotly_dark",
+            title: { text: "Load both CSV files to begin", x: 0.5 },
+            xaxis: { visible: false },
+            yaxis: { visible: false },
+            margin: { l: 20, r: 20, t: 50, b: 20 },
+          },
+          { responsive: true, displaylogo: false }
+        );
+        return;
+      }
+
+      if (!state.selectedSymbol) {
+        Plotly.newPlot(
+          refs.chart,
+          [],
+          {
+            template: "plotly_dark",
+            title: { text: "Select a symbol", x: 0.5 },
+            xaxis: { visible: false },
+            yaxis: { visible: false },
+            margin: { l: 20, r: 20, t: 50, b: 20 },
+          },
+          { responsive: true, displaylogo: false }
+        );
+        return;
+      }
+
+      makeChart(state.selectedSymbol);
+    }
+
+    refs.symbolSelect.addEventListener("change", (e) => {
+      state.selectedSymbol = e.target.value;
+      renderIfReady();
+    });
+
+    setupDropZone(refs.priceZone, refs.priceInput, refs.priceBrowseBtn, "price");
+    setupDropZone(refs.tradeZone, refs.tradeInput, refs.tradeBrowseBtn, "trade");
+    renderIfReady();
+  </script>
+</body>
+</html>
