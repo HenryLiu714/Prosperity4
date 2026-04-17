@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -541,6 +542,24 @@
         )
       );
 
+      // Compute y-axis range from all visible price values so the axis
+      // doesn't anchor at 0 when prices are e.g. clustered around 10 000.
+      // Use reduce (not spread) — spreading 60k values into Math.min overflows the stack.
+      let yMin = Infinity, yMax = -Infinity;
+      for (const arr of [mid, bid, ask, ty]) {
+        for (const v of arr) {
+          if (v !== null && v !== undefined && Number.isFinite(v)) {
+            if (v < yMin) yMin = v;
+            if (v > yMax) yMax = v;
+          }
+        }
+      }
+      let yRange;
+      if (Number.isFinite(yMin)) {
+        const pad = Math.max((yMax - yMin) * 0.08, 1);
+        yRange = [yMin - pad, yMax + pad];
+      }
+
       const layout = {
         template: "plotly_dark",
         title: {
@@ -558,6 +577,7 @@
         yaxis: {
           title: "Price",
           gridcolor: "rgba(255,255,255,0.08)",
+          ...(yRange ? { range: yRange, autorange: false } : {}),
         },
         legend: {
           orientation: "h",
